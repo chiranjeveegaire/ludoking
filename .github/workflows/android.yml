@@ -1,15 +1,19 @@
-name: Android CI & Release APK
+name: Android CI & GitHub Release
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
-    name: Test & Build ARM64 APK
+    name: Test, Build & Publish ARM64 Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -59,16 +63,38 @@ jobs:
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Package and verify Ludo-arm64-v8a.apk
+        id: pkg
         run: |
           cp app/build/outputs/apk/release/app-release.apk Ludo-arm64-v8a.apk
-          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/zipalign" -c 4 Ludo-arm64-v8a.apk
           "$BUILD_TOOLS/apksigner" verify --verbose Ludo-arm64-v8a.apk
+          VERSION_NAME=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG_NAME="v${VERSION_NAME:-1.1.0}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+          fi
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh Ludo-arm64-v8a.apk
 
-      - name: Upload ARM64 Release APK
+      - name: Upload ARM64 Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Ludo-arm64-v8a
           path: Ludo-arm64-v8a.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag_name }}
+          name: "Ludo ${{ steps.pkg.outputs.tag_name }}"
+          body: |
+            Offline Android Ludo (`com.cg.ludo`) ARM64-v8a Release APK.
+            - Minimum SDK: Android 9 (API 28)
+            - Target SDK: Android 17 (API 37)
+            - Architecture: `arm64-v8a`
+          files: Ludo-arm64-v8a.apk
+          make_latest: true
+          generate_release_notes: true
