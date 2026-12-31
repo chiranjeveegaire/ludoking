@@ -1,0 +1,6 @@
+{
+  "name": "Ludo",
+  "description": "Ultra-light offline Ludo by CG with draggable physics dice, Light/Dark/Eye Safety themes, and adaptive display layout.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
